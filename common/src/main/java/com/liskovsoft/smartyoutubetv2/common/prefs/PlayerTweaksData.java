@@ -52,6 +52,7 @@ public class PlayerTweaksData implements ProfileChangeListener {
     public static final int DNS_TYPE_IPV4 = GlobalPreferences.DNS_TYPE_IPV4;
     public static final int DNS_TYPE_IPV6 = GlobalPreferences.DNS_TYPE_IPV6;
     public static final int DNS_TYPE_GOOGLE = GlobalPreferences.DNS_TYPE_GOOGLE;
+    public static final int DNS_TYPE_CUSTOM = GlobalPreferences.DNS_TYPE_CUSTOM;
     @SuppressLint("StaticFieldLeak")
     private static PlayerTweaksData sInstance;
     private final AppPrefs mPrefs;

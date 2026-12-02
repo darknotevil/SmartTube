@@ -163,7 +163,7 @@ android {
             matchingFallbacks = ["stbeta"]
             applicationId "org.smarttube.beta.av1guard"
             targetSdkVersion project.properties.compileSdkVersion
-            versionNameSuffix "-alita.3"
+            versionNameSuffix "-alita.3-custom-dns"
         }
         stbeta {
             applicationId "org.smarttube.beta"

@@ -68,7 +68,7 @@ public class MainApplication extends MultiDexApplication implements Configuratio
             SharedPreferences defaults = getSharedPreferences("local_build_defaults", MODE_PRIVATE);
             GlobalPreferences preferences = GlobalPreferences.instance(this);
             int dnsType = preferences.getPreferredDnsType();
-            boolean supportedDnsType = dnsType >= GlobalPreferences.DNS_TYPE_SYSTEM && dnsType <= GlobalPreferences.DNS_TYPE_IPV6;
+            boolean supportedDnsType = dnsType >= GlobalPreferences.DNS_TYPE_SYSTEM && dnsType <= GlobalPreferences.DNS_TYPE_CUSTOM;
             if (!defaults.getBoolean("ipv6_initialized", false) || !supportedDnsType) {
                 preferences.setPreferredDnsType(GlobalPreferences.DNS_TYPE_IPV6);
                 PlayerTweaksData.instance(this).setPlayerDataSource(PlayerTweaksData.PLAYER_DATA_SOURCE_OKHTTP);

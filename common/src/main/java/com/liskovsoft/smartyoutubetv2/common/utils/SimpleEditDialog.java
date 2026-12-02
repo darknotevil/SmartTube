@@ -6,6 +6,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
+import androidx.annotation.StringRes;
 import androidx.appcompat.app.AlertDialog;
 import com.liskovsoft.sharedutils.helpers.KeyHelpers;
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
@@ -25,7 +26,12 @@ public class SimpleEditDialog {
     }
 
     public static void show(Context context, String dialogTitle, String dialogHint, String defaultValue, OnChange onChange, Runnable onDismiss) {
-        show(context, dialogTitle, dialogHint, defaultValue, onChange, onDismiss, false);
+        show(context, dialogTitle, dialogHint, defaultValue, onChange, onDismiss, 0, 0);
+    }
+
+    public static void showValidated(Context context, String dialogTitle, String dialogHint, String defaultValue,
+            int inputType, @StringRes int errorMessage, OnChange onChange) {
+        show(context, dialogTitle, dialogHint, defaultValue, onChange, null, inputType, errorMessage);
     }
 
     public static void showPassword(Context context, String dialogTitle, String defaultValue, OnChange onChange) {
@@ -33,17 +39,19 @@ public class SimpleEditDialog {
     }
 
     public static void showPassword(Context context, String dialogTitle, String defaultValue, OnChange onChange, Runnable onDismiss) {
-        show(context, dialogTitle, dialogTitle, defaultValue, onChange, onDismiss, true);
+        show(context, dialogTitle, dialogTitle, defaultValue, onChange, onDismiss,
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, 0);
     }
 
-    private static void show(Context context, String dialogTitle, String dialogHint, String defaultValue, OnChange onChange, Runnable onDismiss, boolean isPassword) {
+    private static void show(Context context, String dialogTitle, String dialogHint, String defaultValue,
+            OnChange onChange, Runnable onDismiss, int inputType, @StringRes int errorMessage) {
         AlertDialog.Builder builder = new AlertDialog.Builder(context, R.style.AppDialog);
         LayoutInflater inflater = LayoutInflater.from(context);
         View contentView = inflater.inflate(R.layout.simple_edit_dialog, null);
 
         EditText editField = contentView.findViewById(R.id.simple_edit_value);
-        if (isPassword) {
-            editField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        if (inputType != 0) {
+            editField.setInputType(inputType);
         }
         KeyHelpers.fixShowKeyboard(editField);
 
@@ -93,16 +101,17 @@ public class SimpleEditDialog {
         configDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener((view) -> {
             String newValue = editField.getText().toString();
 
-            if (newValue.isEmpty()) {
+            if (errorMessage == 0 && newValue.isEmpty()) {
                 // Empty fields not allowed
                 editField.setHint(R.string.enter_value);
                 return;
             }
 
-            boolean dismiss = onChange.onChange(newValue);
-
-            if (dismiss) {
+            if (onChange.onChange(newValue)) {
                 configDialog.dismiss();
+            } else if (errorMessage != 0) {
+                editField.requestFocus();
+                editField.setError(context.getString(errorMessage));
             }
         });
 

@@ -2,11 +2,14 @@ package com.liskovsoft.smartyoutubetv2.common.app.presenters.settings;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.text.InputType;
 
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
 import com.liskovsoft.sharedutils.okhttp.OkHttpManager;
+import com.liskovsoft.sharedutils.okhttp.PublicDnsResolver;
+import com.liskovsoft.sharedutils.prefs.GlobalPreferences;
 import com.liskovsoft.smartyoutubetv2.common.R;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.manager.PlayerConstants;
@@ -737,7 +740,49 @@ public class GeneralSettingsPresenter extends BasePresenter<Void> {
                 },
                 mPlayerTweaksData.getPreferredDnsType() == PlayerTweaksData.DNS_TYPE_GOOGLE));
 
+        GlobalPreferences prefs = GlobalPreferences.instance(getContext());
+        String address = prefs.getCustomDnsServer();
+        if (PublicDnsResolver.isValidServerAddress(address)) {
+            options.add(UiOptionItem.from(getContext().getString(R.string.custom_dns_server), address,
+                    option -> {
+                        mPlayerTweaksData.setPlayerDataSource(PlayerTweaksData.PLAYER_DATA_SOURCE_OKHTTP);
+                        mPlayerTweaksData.setPreferredDnsType(PlayerTweaksData.DNS_TYPE_CUSTOM);
+                        mRestartApp = true;
+                    },
+                    mPlayerTweaksData.getPreferredDnsType() == PlayerTweaksData.DNS_TYPE_CUSTOM));
+        }
+
         settingsPresenter.appendRadioCategory(getContext().getString(R.string.preferred_dns), options);
+        settingsPresenter.appendSingleButton(UiOptionItem.from(getContext().getString(R.string.edit_custom_dns_server),
+                option -> showCustomDnsDialog(settingsPresenter)));
+    }
+
+    private void showCustomDnsDialog(AppDialogPresenter settingsPresenter) {
+        Context context = getContext();
+        GlobalPreferences prefs = GlobalPreferences.instance(context);
+        String currentAddress = prefs.getCustomDnsServer();
+        settingsPresenter.closeDialog();
+        SimpleEditDialog.showValidated(context, context.getString(R.string.edit_custom_dns_server),
+                context.getString(R.string.custom_dns_server_hint), currentAddress,
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI,
+                R.string.invalid_dns_server, value -> {
+                    String server = value.trim();
+                    if (server.isEmpty()) {
+                        return true;
+                    }
+                    if (!PublicDnsResolver.isValidServerAddress(server)) {
+                        return false;
+                    }
+                    if (!server.equals(currentAddress)
+                            || mPlayerTweaksData.getPreferredDnsType() != PlayerTweaksData.DNS_TYPE_CUSTOM
+                            || mPlayerTweaksData.getPlayerDataSource() != PlayerTweaksData.PLAYER_DATA_SOURCE_OKHTTP) {
+                        prefs.setCustomDnsServer(server);
+                        mPlayerTweaksData.setPlayerDataSource(PlayerTweaksData.PLAYER_DATA_SOURCE_OKHTTP);
+                        mPlayerTweaksData.setPreferredDnsType(PlayerTweaksData.DNS_TYPE_CUSTOM);
+                        MessageHelpers.showLongMessage(context, R.string.msg_restart_app);
+                    }
+                    return true;
+                });
     }
 
     private void appendNetworkEngineCategory(AppDialogPresenter settingsPresenter) {

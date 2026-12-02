@@ -28,7 +28,7 @@ public class MainApplicationStartupTest {
     @Test public void unsupportedSavedDnsModeRevertsToIpv6() {
         MainApplication app = (MainApplication) RuntimeEnvironment.getApplication();
         GlobalPreferences preferences = GlobalPreferences.instance(app);
-        preferences.setPreferredDnsType(4); // Custom DNS in an earlier experimental build.
+        preferences.setPreferredDnsType(99);
         PlayerTweaksData.instance(app).setPlayerDataSource(PlayerTweaksData.PLAYER_DATA_SOURCE_CRONET);
 
         app.initializeCombinedBuildDefaults();
@@ -36,6 +36,18 @@ public class MainApplicationStartupTest {
         assertEquals(GlobalPreferences.DNS_TYPE_IPV6, preferences.getPreferredDnsType());
         assertEquals(PlayerTweaksData.PLAYER_DATA_SOURCE_OKHTTP,
                 PlayerTweaksData.instance(app).getPlayerDataSource());
+    }
+
+    @Test public void savedCustomDnsModeIsPreserved() {
+        MainApplication app = (MainApplication) RuntimeEnvironment.getApplication();
+        GlobalPreferences preferences = GlobalPreferences.instance(app);
+        preferences.setPreferredDnsType(GlobalPreferences.DNS_TYPE_CUSTOM);
+        preferences.setCustomDnsServer("1.0.0.1");
+
+        app.initializeCombinedBuildDefaults();
+
+        assertEquals(GlobalPreferences.DNS_TYPE_CUSTOM, preferences.getPreferredDnsType());
+        assertEquals("1.0.0.1", preferences.getCustomDnsServer());
     }
 
     @Test public void supportedSavedDnsModeIsPreserved() {

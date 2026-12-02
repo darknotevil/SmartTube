@@ -673,6 +673,10 @@
     <string name="player_only_mode">Показывать только плеер, если видео открыто вне приложения</string>
     <string name="pinned_channel_rows">Отображать закрепленный канал в виде строк</string>
     <string name="preferred_dns">Предпочитаемый DNS</string>
+    <string name="custom_dns_server">Пользовательский DNS-сервер</string>
+    <string name="edit_custom_dns_server">Указать DNS-сервер</string>
+    <string name="custom_dns_server_hint">Адрес IPv4 или IPv6</string>
+    <string name="invalid_dns_server">Введите корректный адрес IPv4 или IPv6.</string>
     <string name="prefer_google_dns">Предпочитать Google DNS</string>
     <string name="prefer_ipv4">Предпочитать IPv4 DNS</string>
     <string name="prefer_ipv6">Предпочитать IPv6</string>

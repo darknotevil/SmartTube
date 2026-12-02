@@ -9,6 +9,8 @@ This SmartTube build targets the Xiaomi Mi TV ES Pro 86 (Alita).
 - Detects AV1 streams that can corrupt on Alita and temporarily uses VP9 when a compatible track is available.
 - Cancels queued reloads when playback recovers from buffering and retains temporary VP9 when reloading the same video.
 
+This branch also adds an experimental custom DNS server option under **Settings → General settings → Network settings**.
+
 Build with JDK 17 and the Android SDK.
 
 ```sh

@@ -92,9 +92,12 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
             int requiredEngine = PlayerTweaksData.PLAYER_DATA_SOURCE_OKHTTP;
             int customDns = PlayerTweaksData.DNS_TYPE_GOOGLE;
             boolean isCustomEngineEnabled = getPlayerTweaksData().getPlayerDataSource() == requiredEngine;
-            boolean isCustomDnsEnabled = getPlayerTweaksData().getPreferredDnsType() == customDns;
+            int preferredDns = getPlayerTweaksData().getPreferredDnsType();
+            boolean isCustomDnsEnabled = preferredDns == customDns;
             boolean isCustomDnsActive = isCustomEngineEnabled && isCustomDnsEnabled;
-            if (getPlayer().getPositionMs() == 0 && !isCustomDnsActive && !getPlayerTweaksData().isNetworkErrorFixingDisabled()) {
+            if (getPlayer().getPositionMs() == 0 && !isCustomDnsActive
+                    && preferredDns != PlayerTweaksData.DNS_TYPE_CUSTOM
+                    && !getPlayerTweaksData().isNetworkErrorFixingDisabled()) {
                 // Exclude possible PoToken errors. Upon resume there's no 60 sec PoToken attestation window, so a resumed video fails instantly.
                 // Wrong DNS resolving could cause hanging at start
                 // Do switch to only engine that respects custom DNS settings

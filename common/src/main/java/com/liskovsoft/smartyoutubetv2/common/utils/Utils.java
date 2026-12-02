@@ -1315,7 +1315,8 @@ public class Utils {
             // java.net.UnknownHostException: Unable to resolve host "www.youtube.com": No address associated with hostname
             PlayerTweaksData playerTweaksData = PlayerTweaksData.instance(context);
             int customDns = PlayerTweaksData.DNS_TYPE_IPV4;
-            if (playerTweaksData.getPreferredDnsType() != customDns) {
+            int preferredDns = playerTweaksData.getPreferredDnsType();
+            if (preferredDns != customDns && preferredDns != PlayerTweaksData.DNS_TYPE_CUSTOM) {
                 playerTweaksData.setPreferredDnsType(customDns);
                 // Restart app to reinit OkHttp internal objects
                 Utils.restartTheApp(context);

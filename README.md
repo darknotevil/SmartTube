@@ -1,6 +1,23 @@
 [<img src="images/badge_fdroid.png" alt="Get it on F-Droid" height="80">](https://f-droid.org/packages/app.smarttube.fdroid/)
 [<img src="images/badge_github.png" alt="Get it on GitHub" height="80">](https://github.com/yuliskov/SmartTube/releases)
 
+## Alita fork
+
+This SmartTube build targets the Xiaomi Mi TV ES Pro 86 (Alita).
+
+- Prefers IPv6 for playback and thumbnails by default, with IPv4 fallback.
+- Detects AV1 streams that can corrupt on Alita and temporarily uses VP9 when a compatible track is available.
+- Cancels queued reloads when playback recovers from buffering and retains temporary VP9 when reloading the same video.
+
+Build with JDK 17 and the Android SDK.
+
+```sh
+git submodule update --init --recursive
+./gradlew :smarttubetv:assembleStav1guardDebug
+```
+
+On Alita, use the `armeabi-v7a` APK. The build installs alongside official SmartTube as `org.smarttube.beta.av1guard`.
+
 # Important announcement about the app
 
 My development environment was infected by unknown malicious software, as a result of which a few builds may have been affected. Once the issue was detected, I secured everything with a full disk wipe, restored a clean setup, and now all builds are scanned with VirusTotal. The F-Droid version will also be verified before release.

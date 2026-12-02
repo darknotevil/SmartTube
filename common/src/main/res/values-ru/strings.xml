@@ -772,4 +772,6 @@
         <item quantity="many">%s секунд</item>
         <item quantity="other">%s секунды</item>
     </plurals>
+    <string name="av1_guard_fallback">Этот AV1-поток несовместим: переключение видео на VP9</string>
+    <string name="av1_guard_no_fallback">Этот AV1-поток несовместим с телевизором. Выберите другое качество или кодек.</string>
 </resources>

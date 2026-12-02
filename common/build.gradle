@@ -45,6 +45,7 @@ android {
     flavorDimensions "default"
 
     productFlavors {
+        stav1guard { matchingFallbacks = ["stbeta"] }
         stbeta {}
         ststable {}
         stfdroid {}
@@ -56,7 +57,8 @@ dependencies {
 
     implementation 'androidx.appcompat:appcompat:' + appCompatXVersion
     testImplementation 'junit:junit:' + junitVersion
-    testImplementation 'org.robolectric:robolectric:' + robolectricVersion
+    // Robolectric 4.6.1 cannot instrument JDK 17 classes used by this build.
+    testImplementation 'org.robolectric:robolectric:4.11.1'
 
     implementation project(':sharedutils')
     implementation project(':fragment-1.1.0')

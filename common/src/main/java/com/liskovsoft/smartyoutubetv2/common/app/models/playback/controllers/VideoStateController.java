@@ -4,6 +4,8 @@ import com.liskovsoft.mediaserviceinterfaces.data.MediaItemMetadata;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.R;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.other.VideoRecoveryState;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.other.PlaybackDiagnostics;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Playlist;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.BasePlayerController;
@@ -40,6 +42,7 @@ public class VideoStateController extends BasePlayerController {
     @Nullable
     private Boolean mRestoreLiveEdge;
     private long mSleepTimerStartMs;
+    private final VideoRecoveryState mRecoveryState = new VideoRecoveryState();
 
     @Override
     public void onInit() {
@@ -74,7 +77,13 @@ public class VideoStateController extends BasePlayerController {
 
         setPlayEnabled(true); // video just added
 
-        getPlayerData().setTempVideoFormat(null);
+        if (mRecoveryState.onVideo(item.videoId)) {
+            getPlayerData().setTempVideoFormat(null);
+            PlaybackDiagnostics.event("temp_format_reset", "reason=new_video video=" + item.videoId);
+        } else {
+            PlaybackDiagnostics.event("temp_format_preserve", "reason=same_video_reload video=" + item.videoId
+                    + " temp=" + PlaybackDiagnostics.format(getPlayerData().getTempVideoFormat()));
+        }
 
         enableIncognitoIfNeeded(item);
 

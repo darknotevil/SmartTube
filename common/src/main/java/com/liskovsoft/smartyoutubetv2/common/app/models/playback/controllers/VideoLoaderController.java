@@ -1,5 +1,7 @@
 package com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers;
 
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.other.PlaybackDiagnostics;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.other.VideoRecoveryState;
 import android.os.Build.VERSION;
 
 import com.liskovsoft.mediaserviceinterfaces.MediaItemService;
@@ -36,7 +38,24 @@ public class VideoLoaderController extends BasePlayerController {
     private SuggestionsController mSuggestionsController;
     private ErrorFixerController mErrorFixerController;
     private Disposable mFormatInfoAction;
+    private final VideoRecoveryState mRecoveryState = new VideoRecoveryState();
     private final Runnable mReloadVideo = () -> {
+        PlaybackDiagnostics.event("reload_execute", diagnosticState());
+        getMainController().onNewVideo(getVideo());
+    };
+    private final Runnable mBufferingReload = () -> {
+        String currentVideoId = getVideo() != null ? getVideo().videoId : null;
+        if (!mRecoveryState.takeBufferingReload(currentVideoId)) {
+            PlaybackDiagnostics.event("buffering_reload_skip", "reason=canceled_or_video_changed " + diagnosticState());
+            return;
+        }
+        if (getPlayer() == null || !getPlayer().isEngineInitialized()
+                || getPlayer().isPlaying() || !getPlayer().getPlayWhenReady()) {
+            PlaybackDiagnostics.event("buffering_reload_skip", "reason=recovered_paused_or_released " + diagnosticState());
+            return;
+        }
+        PlaybackDiagnostics.event("buffering_reload_execute", diagnosticState());
+        YouTubeServiceManager.instance().invalidateFormatCache();
         getMainController().onNewVideo(getVideo());
     };
     private final Runnable mLoadNext = this::loadNext;
@@ -46,6 +65,7 @@ public class VideoLoaderController extends BasePlayerController {
         }
     };
     private final Runnable mRestartEngine = () -> {
+        PlaybackDiagnostics.event("restart_execute", diagnosticState());
         if (getPlayer() != null) {
             getPlayer().restartEngine(); // properly save position of the current track
         }
@@ -77,6 +97,8 @@ public class VideoLoaderController extends BasePlayerController {
             return;
         }
 
+        mRecoveryState.onVideo(item.videoId);
+        cancelBufferingReload("video_open");
         item.isShuffled = false;
 
         if (!item.fromQueue && !item.belongsToPlaybackQueue()) {
@@ -332,11 +354,15 @@ public class VideoLoaderController extends BasePlayerController {
     }
 
     private void reloadVideo(int delayMs) {
+        cancelBufferingReload("explicit_reload");
+        PlaybackDiagnostics.event("reload_request", "delayMs=" + delayMs + " caller="
+                + PlaybackDiagnostics.callerOutside(VideoLoaderController.class) + " " + diagnosticState());
         if (getPlayer() == null) {
             return;
         }
 
         if (getPlayer().isEngineInitialized()) {
+            PlaybackDiagnostics.event("reload_schedule", "delayMs=" + delayMs + " " + diagnosticState());
             Log.d(TAG, "Reloading the video...");
             Utils.postDelayed(mReloadVideo, delayMs);
         }
@@ -354,7 +380,11 @@ public class VideoLoaderController extends BasePlayerController {
     }
 
     private void restartEngine(int delayMs) {
+        cancelBufferingReload("explicit_restart");
+        PlaybackDiagnostics.event("restart_request", "delayMs=" + delayMs + " caller="
+                + PlaybackDiagnostics.callerOutside(VideoLoaderController.class) + " " + diagnosticState());
         if (getPlayer() != null) {
+            PlaybackDiagnostics.event("restart_schedule", "delayMs=" + delayMs + " " + diagnosticState());
             Log.d(TAG, "Restarting the engine...");
             Utils.postDelayed(mRestartEngine, delayMs);
         }
@@ -382,9 +412,37 @@ public class VideoLoaderController extends BasePlayerController {
     }
 
     private void disposeActions() {
+        cancelBufferingReload("actions_disposed");
+        PlaybackDiagnostics.event("pending_actions_cancel", diagnosticState());
         MediaServiceManager.instance().disposeActions();
         RxHelper.disposeActions(mFormatInfoAction);
         Utils.removeCallbacks(mReloadVideo, mLoadNext, mRestartEngine, mMetadataSync);
+    }
+
+    private String diagnosticState() {
+        return "video=" + (getVideo() != null ? getVideo().videoId : "none")
+                + " player=" + (getPlayer() != null) + " initialized="
+                + (getPlayer() != null && getPlayer().isEngineInitialized())
+                + " positionMs=" + (getPlayer() != null ? getPlayer().getPositionMs() : -1);
+    }
+
+    /** Errorless buffering recovery must not interrupt playback that recovered meanwhile. */
+    public void reloadVideoAfterBuffering() {
+        if (getVideo() == null || getPlayer() == null || !getPlayer().isEngineInitialized()
+                || getPlayer().isPlaying() || !getPlayer().getPlayWhenReady()) {
+            PlaybackDiagnostics.event("buffering_reload_skip", "reason=not_stalled " + diagnosticState());
+            return;
+        }
+        mRecoveryState.scheduleBufferingReload(getVideo().videoId);
+        PlaybackDiagnostics.event("buffering_reload_schedule", "delayMs=1000 " + diagnosticState());
+        Utils.postDelayed(mBufferingReload, 1_000);
+    }
+
+    public void cancelBufferingReload(String reason) {
+        Utils.removeCallbacks(mBufferingReload);
+        if (mRecoveryState.cancelBufferingReload()) {
+            PlaybackDiagnostics.event("buffering_reload_cancel", "reason=" + reason + " " + diagnosticState());
+        }
     }
 
     public void restartEngine() {

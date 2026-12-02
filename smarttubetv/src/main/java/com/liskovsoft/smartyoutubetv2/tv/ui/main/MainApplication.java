@@ -1,6 +1,11 @@
 package com.liskovsoft.smartyoutubetv2.tv.ui.main;
 
 import android.os.Build.VERSION;
+import android.content.SharedPreferences;
+import com.liskovsoft.sharedutils.okhttp.OkHttpManager;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.other.PlaybackDiagnostics;
+import com.liskovsoft.sharedutils.prefs.GlobalPreferences;
+import com.liskovsoft.smartyoutubetv2.tv.BuildConfig;
 
 import androidx.annotation.NonNull;
 import androidx.multidex.MultiDexApplication;
@@ -55,6 +60,23 @@ public class MainApplication extends MultiDexApplication implements Configuratio
         //System.setProperty("java.net.preferIPv4Stack" , "true");
     }
 
+    void initializeCombinedBuildDefaults() {
+        if ("stav1guard".equals(BuildConfig.FLAVOR)) {
+            OkHttpManager.setDebugLoggingEnabled(false);
+            PlaybackDiagnostics.event("app_start", "version=" + BuildConfig.VERSION_NAME
+                    + " httpBodyLogging=false");
+            SharedPreferences defaults = getSharedPreferences("local_build_defaults", MODE_PRIVATE);
+            GlobalPreferences preferences = GlobalPreferences.instance(this);
+            int dnsType = preferences.getPreferredDnsType();
+            boolean supportedDnsType = dnsType >= GlobalPreferences.DNS_TYPE_SYSTEM && dnsType <= GlobalPreferences.DNS_TYPE_IPV6;
+            if (!defaults.getBoolean("ipv6_initialized", false) || !supportedDnsType) {
+                preferences.setPreferredDnsType(GlobalPreferences.DNS_TYPE_IPV6);
+                PlayerTweaksData.instance(this).setPlayerDataSource(PlayerTweaksData.PLAYER_DATA_SOURCE_OKHTTP);
+                defaults.edit().putBoolean("ipv6_initialized", true).apply();
+            }
+        }
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
@@ -84,6 +106,7 @@ public class MainApplication extends MultiDexApplication implements Configuratio
             }
         }
 
+        initializeCombinedBuildDefaults();
         setupGlobalExceptionHandler();
         setupViewManager();
         // A live stream with only a SABR URL is asked its head over it, before the player exists (e.g. a prefetch)

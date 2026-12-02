@@ -1,6 +1,7 @@
 package com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers;
 
 import android.annotation.SuppressLint;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.other.PlaybackDiagnostics;
 
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrBackoffError;
 import com.google.android.exoplayer2.source.sabr.parser.exceptions.SabrPoTokenError;
@@ -9,6 +10,7 @@ import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.R;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.av1.Av1Fallback;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.BasePlayerController;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.listener.PlayerEventListener;
@@ -31,6 +33,9 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
     private VideoLoaderController mVideoLoaderController;
     private String mSabrErrorFixVideoId;
     private int mSabrErrorFixAttempts;
+    private String mAv1GuardVideoId;
+    private boolean mAv1GuardRetried;
+    private boolean mAv1GuardStopped;
 
     @Override
     public void onInit() {
@@ -42,6 +47,8 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
         Log.e(TAG, "Player error occurred: %s. Trying to fix…", type);
 
         mBufferingDetector.reset();
+        mVideoLoaderController.cancelBufferingReload("engine_error");
+        if (applyAv1GuardAction(error)) return;
         runEngineErrorAction(type, rendererIndex, error);
     }
 
@@ -52,7 +59,8 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
 
     private void handleTickleErrorsIfNeeded() {
         // Handle only those errors that happened without a buffering
-        if (getPlayer() == null || !getPlayer().getPlayWhenReady() || getPlayer().isPlaying() || mBufferingDetector.isBuffering()) {
+        if (mAv1GuardStopped || getPlayer() == null || !getPlayer().getPlayWhenReady()
+                || getPlayer().isPlaying() || mBufferingDetector.isBuffering()) {
             return;
         }
 
@@ -61,7 +69,8 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
 
     @Override
     public void onLongBuffering() {
-        if (getPlayer() == null || !getPlayer().getPlayWhenReady()) {
+        PlaybackDiagnostics.event("buffering_timeout", diagnosticState());
+        if (mAv1GuardStopped || getPlayer() == null || !getPlayer().getPlayWhenReady()) {
             return;
         }
 
@@ -70,10 +79,12 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
         }
 
         if (isStreamEnded() || isVideoNearEnd()) {
+            PlaybackDiagnostics.event("buffering_action", "reason=stream_end " + diagnosticState());
             // SABR may never deliver the tail of the last segment, so the engine never reaches STATE_ENDED.
             // Reloading here restarts the video from 0 (position near the end is treated as 'watched').
             getMainController().onPlayEnd();
         } else if (isOfflineVideo() && isSubtitlesEnabled()) {
+            PlaybackDiagnostics.event("buffering_action", "reason=disable_subtitles_then_reload " + diagnosticState());
             // Long loading subtitles cause hangs
             disableSubtitles();
             mVideoLoaderController.reloadVideo();
@@ -87,6 +98,8 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
                 // Exclude possible PoToken errors. Upon resume there's no 60 sec PoToken attestation window, so a resumed video fails instantly.
                 // Wrong DNS resolving could cause hanging at start
                 // Do switch to only engine that respects custom DNS settings
+                PlaybackDiagnostics.event("buffering_action", "reason=change_dns old="
+                        + getPlayerTweaksData().getPreferredDnsType() + " new=" + customDns + " " + diagnosticState());
                 MessageHelpers.showLongMessage(getContext(), "Fixing incorrect DNS resolution. App restart needed...");
                 getPlayerTweaksData().setPlayerDataSource(requiredEngine);
                 getPlayerTweaksData().setPreferredDnsType(customDns);
@@ -98,6 +111,7 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
                 }
             } else {
                 // Also, some clients like ANDROID_REEL may just hang at start
+                PlaybackDiagnostics.event("buffering_action", "reason=switch_stalled_client_then_reload " + diagnosticState());
                 MessageHelpers.showLongMessage(getContext(), "Fixing stalled client...");
                 YouTubeServiceManager.instance().switchNextClientNow();
                 mVideoLoaderController.reloadVideo();
@@ -108,13 +122,14 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
             //lowerVideoQuality();
             //mVideoLoaderController.restartEngine();
 
-            YouTubeServiceManager.instance().invalidateFormatCache();
-            mVideoLoaderController.reloadVideo();
+            PlaybackDiagnostics.event("buffering_action", "reason=invalidate_format_cache_then_reload " + diagnosticState());
+            mVideoLoaderController.reloadVideoAfterBuffering();
         }
     }
 
     @Override
     public void onBuffering() {
+        if (mAv1GuardStopped) return;
         mBufferingDetector.onStartBuffering();
     }
 
@@ -128,17 +143,27 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
 
     @Override
     public void onPlay() {
+        if (mVideoLoaderController != null) mVideoLoaderController.cancelBufferingReload("playback_recovered");
+        mAv1GuardStopped = false;
         mBufferingDetector.onStopBuffering();
         mSabrErrorFixAttempts = 0;
     }
 
     @Override
     public void onPause() {
+        if (mVideoLoaderController != null) mVideoLoaderController.cancelBufferingReload("paused");
         mBufferingDetector.onStopBuffering();
     }
 
     @Override
     public void onNewVideo(Video item) {
+        PlaybackDiagnostics.event("video_new", "video=" + item.videoId
+                + " previousGuardVideo=" + mAv1GuardVideoId + " guardRetried=" + mAv1GuardRetried);
+        if (!Helpers.equals(mAv1GuardVideoId, item.videoId)) {
+            mAv1GuardVideoId = item.videoId;
+            mAv1GuardRetried = false;
+            mAv1GuardStopped = false;
+        }
         mBufferingDetector.start();
     }
 
@@ -152,7 +177,46 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
         mBufferingDetector.reset();
     }
 
+    private String diagnosticState() {
+        return "video=" + (getVideo() != null ? getVideo().videoId : "none")
+                + " guardRetried=" + mAv1GuardRetried + " guardStopped=" + mAv1GuardStopped
+                + " playable=" + mBufferingDetector.isPlayable()
+                + " positionMs=" + (getPlayer() != null ? getPlayer().getPositionMs() : -1)
+                + " current=" + PlaybackDiagnostics.format(getPlayer() != null ? getPlayer().getVideoFormat() : null)
+                + " temp=" + PlaybackDiagnostics.format(getPlayerData().getTempVideoFormat());
+    }
+
+    private boolean applyAv1GuardAction(Throwable error) {
+        if (!Av1Fallback.isGuardError(error)) {
+            PlaybackDiagnostics.event("guard_error_route", "handled=false error=" + PlaybackDiagnostics.error(error));
+            return false;
+        }
+        PlaybackDiagnostics.event("guard_fallback_request", diagnosticState()
+                + " error=" + PlaybackDiagnostics.error(error));
+        // Handle this before generic codec/client switching. One retry per video,
+        // keeps recovery bounded if another error interrupts the restart.
+        FormatItem fallback = getPlayer() == null || mAv1GuardRetried ? null
+                : Av1Fallback.choose(getPlayer().getVideoFormats(), getPlayer().getVideoFormat());
+        if (fallback == null) {
+            PlaybackDiagnostics.event("guard_fallback_stop", "reason="
+                    + (mAv1GuardRetried ? "already_retried" : "no_vp9_candidate") + " " + diagnosticState());
+            mAv1GuardStopped = true;
+            MessageHelpers.showLongMessage(getContext(), R.string.av1_guard_no_fallback);
+            return true;
+        }
+        PlaybackDiagnostics.event("guard_fallback_apply", "target=" + PlaybackDiagnostics.format(fallback)
+                + " " + diagnosticState());
+        mAv1GuardRetried = true;
+        getPlayerData().setTempVideoFormat(fallback);
+        Log.i(TAG, "AV1 guard: using temporary compatible track " + fallback.getFormatId());
+        MessageHelpers.showLongMessage(getContext(), R.string.av1_guard_fallback);
+        mVideoLoaderController.restartEngine();
+        return true;
+    }
+
     private void runEngineErrorAction(int type, int rendererIndex, Throwable error) {
+        PlaybackDiagnostics.event("stock_error_recovery", "type=" + type + " renderer=" + rendererIndex
+                + " " + diagnosticState() + " error=" + PlaybackDiagnostics.error(error));
         // Hide begin errors in embed mode (e.g. wrong date/time: unable to connect to...)
         if (isEmbedPlayer() && getPlayer() != null && getPlayer().getPositionMs() == 0) {
             getPlayer().finish();
@@ -161,6 +225,7 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
 
         // Url no longer works (e.g. live stream ended) or error on the last segment of a regular video.
         if (isStreamEnded() || isVideoNearEnd()) {
+            PlaybackDiagnostics.event("buffering_action", "reason=stream_end " + diagnosticState());
             getMainController().onPlayEnd();
             return;
         }
@@ -198,6 +263,8 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
         }
 
         // Reload doesn't help. Fallback to the common error handling (switch the client).
+        PlaybackDiagnostics.event("sabr_recovery", "action=reload_player attempt=" + (mSabrErrorFixAttempts + 1)
+                + " max=" + MAX_SABR_ERROR_FIX_ATTEMPTS + " " + diagnosticState());
         if (++mSabrErrorFixAttempts > MAX_SABR_ERROR_FIX_ATTEMPTS) {
             return false;
         }
@@ -298,6 +365,7 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
             } else if (isGeneralError && getPlayerTweaksData().isHighBitrateFormatsEnabled()) {
                 getPlayerTweaksData().setHighBitrateFormatsEnabled(false); // Response code: 429
             } else if (!mBufferingDetector.isPlayable()) { // Response code: 403
+                PlaybackDiagnostics.event("stock_error_action", "reason=http_rejection_switch_client " + diagnosticState());
                 // The stream fails instantly if nParam isn't correct.
                 // Note, nParam generation strictly tied to the client but some reported that OkHttp could help.
                 YouTubeServiceManager.instance().switchNextClientNow();
@@ -345,6 +413,8 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
             }
         }
 
+        PlaybackDiagnostics.event("stock_error_action", "action=" + (restartEngine ? "restart_engine" : "reload_video")
+                + " " + diagnosticState());
         if (restartEngine) {
             mVideoLoaderController.restartEngine();
         } else {
@@ -549,7 +619,10 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
         Throwable error = getPlayer().getUnthrownError();
 
         if (error != null) {
-            runEngineErrorAction(PlayerEventListener.ERROR_TYPE_UNEXPECTED, PlayerEventListener.RENDERER_INDEX_UNKNOWN, error);
+            PlaybackDiagnostics.event("playback_unthrown_error", PlaybackDiagnostics.error(error));
+            if (!applyAv1GuardAction(error)) {
+                runEngineErrorAction(PlayerEventListener.ERROR_TYPE_UNEXPECTED, PlayerEventListener.RENDERER_INDEX_UNKNOWN, error);
+            }
             return true;
         }
 

@@ -908,6 +908,17 @@ import java.util.List;
       } else if (childAtomType == Atom.TYPE_av1C) {
         Assertions.checkState(mimeType == null);
         mimeType = MimeTypes.VIDEO_AV1;
+        // Preserve configOBUs for the alita renderer's AV1 safety gate. av1C's
+        // four-byte configuration record prefix is not itself codec input.
+        if ("alita".equalsIgnoreCase(android.os.Build.BOARD)
+            && childAtomSize > Atom.HEADER_SIZE + 4) {
+          int savedPosition = parent.getPosition();
+          parent.setPosition(childStartPosition + Atom.HEADER_SIZE + 4);
+          byte[] configObus = new byte[childAtomSize - Atom.HEADER_SIZE - 4];
+          parent.readBytes(configObus, 0, configObus.length);
+          initializationData = Collections.singletonList(configObus);
+          parent.setPosition(savedPosition);
+        }
       } else if (childAtomType == Atom.TYPE_d263) {
         Assertions.checkState(mimeType == null);
         mimeType = MimeTypes.VIDEO_H263;

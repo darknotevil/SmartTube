@@ -1,6 +1,7 @@
 package com.liskovsoft.smartyoutubetv2.common.exoplayer.controller;
 
 import android.content.Context;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.other.PlaybackDiagnostics;
 import android.os.Build;
 import android.os.Build.VERSION;
 
@@ -144,6 +145,8 @@ public class ExoPlayerController implements Player.EventListener, LiveStateProvi
     }
 
     private void openMediaSource(MediaSource mediaSource) {
+        PlaybackDiagnostics.event("source_open", "source=" + mediaSource.getClass().getSimpleName()
+                + " video=" + (getVideo() != null ? getVideo().videoId : "none"));
         resetPlayerState(); // fixes occasional video artifacts and problems with quality switching
         setQualityInfo("");
 
@@ -283,9 +286,13 @@ public class ExoPlayerController implements Player.EventListener, LiveStateProvi
     }
     
     public void selectFormat(FormatItem formatItem) {
+        PlaybackDiagnostics.event("track_select_request", "video=" + (getVideo() != null ? getVideo().videoId : "none")
+                + " requested=" + PlaybackDiagnostics.format(formatItem)
+                + " current=" + PlaybackDiagnostics.format(getVideoFormat()));
         if (formatItem != null && formatItem.getTrack() != null) {
             FormatItem selectedFormatItem = getSelectedFormat(formatItem.getTrack().rendererIndex);
             if (!formatItem.equals(selectedFormatItem)) {
+                PlaybackDiagnostics.event("track_select_apply", PlaybackDiagnostics.format(formatItem));
                 mTrackSelectorManager.selectTrack(formatItem.getTrack());
                 mEventListener.onTrackSelected(formatItem);
             }
@@ -326,6 +333,7 @@ public class ExoPlayerController implements Player.EventListener, LiveStateProvi
 
                 // EXO: 2.13.1
                 Format format = selection.getFormat(0);
+                PlaybackDiagnostics.event("track_selected", PlaybackDiagnostics.format(format));
 
                 mEventListener.onTrackChanged(ExoFormatItem.from(format));
 
@@ -359,6 +367,9 @@ public class ExoPlayerController implements Player.EventListener, LiveStateProvi
     @Override
     public void onPlayerError(ExoPlaybackException error) {
         Log.e(TAG, "onPlayerError: " + error);
+        PlaybackDiagnostics.event("player_error", "video=" + (getVideo() != null ? getVideo().videoId : "none")
+                + " type=" + error.type + " renderer=" + error.rendererIndex
+                + " error=" + PlaybackDiagnostics.error(error));
 
         // NOTE: Player is released at this point. So, there is no sense to restore the playback here.
 
@@ -369,6 +380,10 @@ public class ExoPlayerController implements Player.EventListener, LiveStateProvi
 
     @Override
     public void onPlayerStateChanged(boolean playWhenReady, int playbackState) {
+        PlaybackDiagnostics.event("player_state", "video=" + (getVideo() != null ? getVideo().videoId : "none")
+                + " state=" + TrackSelectorUtil.stateToString(playbackState) + " playWhenReady=" + playWhenReady
+                + " positionMs=" + getPositionMs() + " bufferedMs=" + (mPlayer != null ? mPlayer.getBufferedPosition() : -1)
+                + " " + PlaybackDiagnostics.format(getVideoFormat()));
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "onPlayerStateChanged: " + TrackSelectorUtil.stateToString(playbackState));
         }

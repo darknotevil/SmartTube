@@ -765,4 +765,6 @@
         <item quantity="one">%s second</item>
         <item quantity="other">%s seconds</item>
     </plurals>
+    <string name="av1_guard_fallback">AV1 is incompatible: switching this video to VP9</string>
+    <string name="av1_guard_no_fallback">AV1 stream is incompatible with this TV. Select another quality or codec.</string>
 </resources>

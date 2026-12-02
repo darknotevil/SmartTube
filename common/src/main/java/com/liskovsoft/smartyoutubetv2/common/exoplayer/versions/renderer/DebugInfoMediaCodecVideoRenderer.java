@@ -2,6 +2,9 @@ package com.liskovsoft.smartyoutubetv2.common.exoplayer.versions.renderer;
 
 import android.content.Context;
 import android.media.MediaCodec;
+import android.media.MediaCrypto;
+import com.google.android.exoplayer2.decoder.DecoderInputBuffer;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.av1.AlitaAv1Guard;
 import android.os.Build.VERSION;
 import android.os.Handler;
 import android.view.Surface;
@@ -20,6 +23,7 @@ import com.liskovsoft.smartyoutubetv2.common.exoplayer.versions.ExoUtils;
 
 public class DebugInfoMediaCodecVideoRenderer extends MediaCodecVideoRenderer {
     private static final String TAG = DebugInfoMediaCodecVideoRenderer.class.getSimpleName();
+    private final AlitaAv1Guard mAv1Guard = new AlitaAv1Guard();
     private int mFrameIndex;
     private boolean mIsSetOutputSurfaceWorkaroundEnabled;
 
@@ -51,6 +55,25 @@ public class DebugInfoMediaCodecVideoRenderer extends MediaCodecVideoRenderer {
         ExoUtils.updateVideoDecoderInfo(codecInfo);
 
         return super.getCodecMaxValues(codecInfo, format, streamFormats);
+    }
+
+    @Override
+    protected void configureCodec(MediaCodecInfo codecInfo, MediaCodec codec, Format format,
+                                  MediaCrypto crypto, float codecOperatingRate) {
+        mAv1Guard.configure(codecInfo.name, format);
+        super.configureCodec(codecInfo, codec, format, crypto, codecOperatingRate);
+    }
+
+    @Override
+    protected void onInputFormatChanged(Format format) throws ExoPlaybackException {
+        super.onInputFormatChanged(format);
+        mAv1Guard.onFormat(format);
+    }
+
+    @Override
+    protected void onQueueInputBuffer(DecoderInputBuffer buffer) {
+        mAv1Guard.check(buffer);
+        super.onQueueInputBuffer(buffer);
     }
 
     // Measure real fps.
